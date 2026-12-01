@@ -490,18 +490,86 @@
       : `Customers will see <b>${money(price)}</b>. Add a discount % to run an offer.`;
   }
 
-  function readFiles(fileList) {
-    const files = Array.from(fileList).slice(0, 5);
-    files.forEach((file) => {
-      if (!file.type.startsWith('image/')) return toast('Only image files are allowed', true);
-      if (file.size > 6 * 1024 * 1024) return toast(`${file.name} is bigger than 6MB`, true);
-      const reader = new FileReader();
-      reader.onload = () => {
-        state.newImages.push(reader.result);
-        renderPreviews();
-      };
-      reader.readAsDataURL(file);
+  /** The longest edge we keep. The biggest the shop ever shows one is 1200. */
+  const MAX_EDGE = 1600;
+
+  /**
+   * Shrink a photo before it is uploaded.
+   *
+   * Pictures come straight off a phone camera, so they arrive four or five
+   * thousand pixels wide and over a megabyte each. The shop never shows one
+   * larger than about 1200, so the rest was stored forever and paid for on
+   * every view. This re-draws the picture at a sensible size and saves it as
+   * JPEG, in the browser, using nothing but a canvas.
+   *
+   * If anything about it fails, the original is used. A photo that uploads
+   * large is a slow page; a photo that does not upload at all is a product
+   * the owner cannot sell.
+   */
+  function shrink(file) {
+    return new Promise((resolve) => {
+      const done = (result) => resolve(result);
+      try {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+            // Already small enough: leave it exactly as it is.
+            if (scale === 1 && file.size < 400 * 1024) {
+              URL.revokeObjectURL(url);
+              const reader = new FileReader();
+              reader.onload = () => done(reader.result);
+              reader.onerror = () => done(null);
+              reader.readAsDataURL(file);
+              return;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            done(canvas.toDataURL('image/jpeg', 0.82));
+          } catch {
+            URL.revokeObjectURL(url);
+            done(null);
+          }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); done(null); };
+        img.src = url;
+      } catch {
+        done(null);
+      }
     });
+  }
+
+  async function readFiles(fileList) {
+    const files = Array.from(fileList).slice(0, 5);
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) { toast('Only image files are allowed', true); continue; }
+      if (file.size > 20 * 1024 * 1024) { toast(`${file.name} is bigger than 20MB`, true); continue; }
+
+      let dataUrl = await shrink(file);
+      if (!dataUrl) {
+        // Shrinking did not work, so fall back to the file as it came. The
+        // old six megabyte ceiling applies again here, because this is the
+        // path that sends the original.
+        if (file.size > 6 * 1024 * 1024) {
+          toast(`${file.name} could not be resized and is over 6MB`, true);
+          continue;
+        }
+        dataUrl = await new Promise((res) => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result);
+          reader.onerror = () => res(null);
+          reader.readAsDataURL(file);
+        });
+      }
+      if (!dataUrl) { toast(`Could not read ${file.name}`, true); continue; }
+      state.newImages.push(dataUrl);
+      renderPreviews();
+    }
   }
 
   async function saveProduct() {

@@ -209,11 +209,49 @@
       </button>`).join('');
   }
 
+  /* --------------------------------------------------------- pictures */
+
+  /**
+   * A product photo, resized on the way out.
+   *
+   * The photos are uploaded straight from a phone, so they arrive as full
+   * camera images: some are over a megabyte. A card shows one at about
+   * 170 pixels wide, so sending the original is roughly fifty times more
+   * data than the screen can use, and on mobile data that is the whole
+   * reason the shop felt slow.
+   *
+   * Netlify's image service resizes and re-encodes on its own edge, and
+   * picks WebP or AVIF by what the browser says it accepts, so this needs
+   * nothing installed and no second copy of each photo stored.
+   *
+   * Anything that is not an upload — the drawn SVG placeholders — is left
+   * exactly as it is, because resizing a vector gains nothing.
+   */
+  function photo(src, width) {
+    const s = String(src || '');
+    if (!s.startsWith('/uploads/')) return s;
+    return `/.netlify/images?url=${encodeURIComponent(s)}&w=${width}&q=75`;
+  }
+
+  /** The same photo at several widths, so each screen takes only what it needs. */
+  function photoSet(src, widths) {
+    const s = String(src || '');
+    if (!s.startsWith('/uploads/')) return '';
+    return widths.map((w) => `${photo(s, w)} ${w}w`).join(', ');
+  }
+
   function cardHTML(p) {
     const stock = stockLabel(p);
     const out = p.stock <= 0;
+    // Two across on a phone, four on a desktop, so half the viewport then a
+    // quarter of it. width and height are stated to hold the space before the
+    // picture lands, which stops the grid jumping as they load.
     const img = p.images && p.images[0]
-      ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}" loading="lazy">`
+      ? `<img src="${esc(photo(p.images[0], 400))}"
+              srcset="${esc(photoSet(p.images[0], [200, 400, 600]))}"
+              sizes="(max-width: 720px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              width="400" height="400"
+              alt="${esc(p.name)}" loading="lazy" decoding="async">`
       : `<div class="card__ph">${esc(p.name.charAt(0).toUpperCase())}</div>`;
 
     return `
@@ -351,7 +389,8 @@
     body.innerHTML = lines.map(({ line, product }) => `
       <div class="line">
         ${product.images[0]
-          ? `<img class="line__img" src="${esc(product.images[0])}" alt="">`
+          ? `<img class="line__img" src="${esc(photo(product.images[0], 160))}"
+                  width="80" height="80" alt="" loading="lazy" decoding="async">`
           : `<div class="line__ph">${esc(product.name.charAt(0))}</div>`}
         <div>
           <b>${esc(product.name)}</b>
@@ -1171,10 +1210,17 @@
     if (!p) return;
     const stock = stockLabel(p);
     const out = p.stock <= 0;
+    // The big view, so a larger width, but still nothing like the original.
+    // data-thumb keeps the full path, because swapping the main picture
+    // resizes it again rather than reusing the thumbnail's own small copy.
     const media = p.images.length
-      ? `<img id="modalImg" src="${esc(p.images[0])}" alt="${esc(p.name)}">
+      ? `<img id="modalImg" src="${esc(photo(p.images[0], 900))}"
+              srcset="${esc(photoSet(p.images[0], [600, 900, 1200]))}"
+              sizes="(max-width: 720px) 100vw, 560px"
+              alt="${esc(p.name)}" decoding="async">
          ${p.images.length > 1 ? `<div class="modal__thumbs">${p.images.map((u, i) =>
-            `<img src="${esc(u)}" class="${i === 0 ? 'is-active' : ''}" data-thumb="${esc(u)}" alt="">`).join('')}</div>` : ''}`
+            `<img src="${esc(photo(u, 160))}" width="64" height="64" loading="lazy" decoding="async"
+                  class="${i === 0 ? 'is-active' : ''}" data-thumb="${esc(u)}" alt="">`).join('')}</div>` : ''}`
       : `<div class="modal__ph">${esc(p.name.charAt(0).toUpperCase())}</div>`;
 
     $('#modalPanel').innerHTML = `
@@ -1334,7 +1380,12 @@
       if (d.remove) { setQty(d.remove, 0); return; }
 
       if (d.thumb) {
-        $('#modalImg').src = d.thumb;
+        // Through the resizer, like the first picture was. Setting the raw
+        // path here would quietly fetch the full camera original, which is
+        // the one thing this whole change exists to avoid.
+        const main = $('#modalImg');
+        main.srcset = photoSet(d.thumb, [600, 900, 1200]);
+        main.src = photo(d.thumb, 900);
         document.querySelectorAll('[data-thumb]').forEach((i) => i.classList.toggle('is-active', i.dataset.thumb === d.thumb));
         return;
       }
