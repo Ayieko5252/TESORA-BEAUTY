@@ -15,12 +15,36 @@ const ok = (l, d = '') => { pass++; console.log(`  ok   ${l}${d ? ` — ${d}` : 
 const bad = (l, d = '') => { fail++; console.log(`  FAIL ${l}${d ? ` — ${d}` : ''}`); };
 const note = (l, d = '') => { warn++; console.log(`  note ${l}${d ? ` — ${d}` : ''}`); };
 const check = (l, cond, d = '') => (cond ? ok(l) : bad(l, d));
+const reached = (l, r) => {
+  if (r.status !== 0) return true;
+  note(`${l} could not be reached`, r.error || 'network');
+  return false;
+};
 const section = (s) => console.log(`\n=== ${s} ===`);
 
-const get = async (path, opts = {}) => {
-  const res = await fetch(`${SITE}${path}`, { redirect: 'manual', ...opts });
-  const text = await res.text().catch(() => '');
-  return { status: res.status, headers: res.headers, text };
+/**
+ * One request, retried on a network failure.
+ *
+ * A dropped connection says something about the line between here and the
+ * shop, not about the shop. Without this a single timeout aborts the whole
+ * audit and looks like a failure of the site, which is exactly the wrong
+ * conclusion to hand someone.
+ */
+const get = async (path, opts = {}, tries = 3) => {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(`${SITE}${path}`, {
+        redirect: 'manual', signal: AbortSignal.timeout(30000), ...opts
+      });
+      const text = await res.text().catch(() => '');
+      return { status: res.status, headers: res.headers, text };
+    } catch (err) {
+      lastErr = err;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+  return { status: 0, headers: new Headers(), text: '', error: lastErr && (lastErr.message || String(lastErr)) };
 };
 
 /* Anything in here appearing in a public response is a real problem. */
