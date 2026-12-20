@@ -82,9 +82,10 @@ function defaults() {
       notifyStatusChange: true,
       notifyAdminChanges: false,  // off by default: every edit is already in the report
 
-      adminPassword: hashPassword('1234'),
-      // The shop owner chose this password deliberately, so the admin panel does not
-      // nag about it. Set a longer one in Admin -> Settings before going public.
+      // No built-in starter password: a new shop takes its admin password from
+      // the ADMIN_PASSWORD environment variable. Without it, admin sign-in stays
+      // refused until ADMIN_PASSWORD is set (see the login route in server.js).
+      adminPassword: process.env.ADMIN_PASSWORD ? hashPassword(process.env.ADMIN_PASSWORD) : '',
       passwordIsDefault: false
     },
     products: [],
