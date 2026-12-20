@@ -14,11 +14,12 @@ the end of the cycle.
 
 ## Step 0, change the admin password
 
-Your shop is about to be reachable by anyone with the link. `1234` is not safe on
-the open internet, whoever guesses it can change your prices, stock and orders.
+Your shop is about to be reachable by anyone with the link. There is no built-in
+admin password: the shop refuses admin sign-in until `ADMIN_PASSWORD` is set.
 
-1. `npm start`, open http://localhost:3000/admin, sign in with `1234`
-2. **Settings → Admin password** → set something long
+1. Set `ADMIN_PASSWORD` to something long, then `npm start` and open
+   http://localhost:3000/admin
+2. Sign in with it (optionally change it in **Settings → Admin password**)
 3. Write it down somewhere safe
 
 Do this first. It is the one step you cannot undo if someone gets in.

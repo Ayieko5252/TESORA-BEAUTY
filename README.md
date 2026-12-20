@@ -31,10 +31,12 @@ Then open:
 | Storefront | http://localhost:3000 |
 | Admin panel | http://localhost:3000/admin |
 
-**Starting admin password: `1234`**, change it in Admin → Settings → Admin password.
+**There is no built-in admin password.** Set one before you start, e.g.
+`ADMIN_PASSWORD="something long" npm start` (PowerShell: `$env:ADMIN_PASSWORD="something long"`).
 It must be at least 8 characters and not only digits. On the live shop the starting
 password comes from the `ADMIN_PASSWORD` environment variable in Netlify, and is saved as
-a hash the first time you sign in so you can change it from the panel afterwards.
+a hash the first time you sign in so you can change it from the panel afterwards. With
+no saved password and no `ADMIN_PASSWORD`, admin sign-in is refused.
 
 To use a different port: `set PORT=8080` (PowerShell: `$env:PORT=8080`) before `npm start`.
 
@@ -210,8 +212,7 @@ It deploys to Northflank, where the shop stays awake and keeps your data.
 
 Two things that matter wherever you host it:
 
-- **Set a longer password first.** `1234` is fine while the shop only runs on your own
-  computer, but on the open internet a four-digit password is guessable, and anyone who
-  gets in can change your prices, stock and orders.
+- **Set a long password first** (`ADMIN_PASSWORD`). On the open internet a short password
+  is guessable, and anyone who gets in can change your prices, stock and orders.
 - **Keep `data/` on persistent storage.** That folder *is* your shop. On a host with no
   disk, every product and photo you add is wiped on the next restart.
