@@ -1,0 +1,47 @@
+# Checks that run on every pull request and push to develop (staging) and
+# main (production). They do not deploy anything; Netlify still deploys.
+name: checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # package.json "engines" asks for Node >= 20; 22 is the current LTS.
+          node-version: 22
+          cache: npm
+      - name: Install (from package-lock.json)
+        run: npm ci
+      # The repo has no test suite yet, so check that every server and
+      # browser script at least parses.
+      - name: Syntax check
+        run: |
+          set -e
+          git ls-files '*.js' '*.mjs' | while read -r f; do
+            node --check "$f"
+          done
+      - name: Dependency audit (fails on critical)
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Dependency audit (high, report only)
+        run: npm audit --omit=dev --audit-level=high || true
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

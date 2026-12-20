@@ -46,8 +46,8 @@ Everything below is set from **Admin → Settings**. None of it needs a redeploy
 ### 1. Your admin password
 
 You can now change it in **Settings → Admin password**. Until you do, the shop
-falls back to the `ADMIN_PASSWORD` environment variable in Netlify (or `1234`
-if that was never set). The first time you sign in after this update, that
+falls back to the `ADMIN_PASSWORD` environment variable in Netlify. If no
+password was ever saved and `ADMIN_PASSWORD` is not set, admin sign-in is refused. The first time you sign in after this update, that
 password is saved as a hash so the panel can change it from then on.
 
 > Set a real password before sharing the admin link. Minimum 8 characters.

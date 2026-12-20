@@ -597,6 +597,18 @@ async function api(req, res, url) {
     if (tooManyAttempts(ip)) {
       return sendJSON(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
     }
+    // No saved password yet: take ADMIN_PASSWORD if it has been set since the
+    // shop was created. With neither, refuse rather than fall back to a default.
+    if (!settings.adminPassword && process.env.ADMIN_PASSWORD) {
+      settings.adminPassword = hashPassword(process.env.ADMIN_PASSWORD);
+      settings.passwordIsDefault = false;
+      saveNow();
+    }
+    if (!settings.adminPassword) {
+      return sendJSON(res, 503, {
+        error: 'Admin sign-in is not set up yet. Set the ADMIN_PASSWORD environment variable and restart the shop.'
+      });
+    }
     const body = await readBody(req);
     const ok = verifyPassword(str(body.password, 200), settings.adminPassword);
     noteAttempt(ip, ok);
@@ -1023,7 +1035,9 @@ server.listen(PORT, () => {
   console.log(`\n  ${s.storeName} is running`);
   console.log(`  Storefront : http://localhost:${PORT}`);
   console.log(`  Admin      : http://localhost:${PORT}/admin`);
-  console.log(isFreshInstall() ? '  Admin password: 1234\n' : '');
+  console.log(s.adminPassword || process.env.ADMIN_PASSWORD
+    ? ''
+    : '  Admin sign-in is OFF: set the ADMIN_PASSWORD environment variable and restart.\n');
 });
 
 process.on('SIGINT', () => { saveNow(); process.exit(0); });

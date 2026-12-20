@@ -28,7 +28,11 @@ const CATEGORIES = [
   'Perfumes & Mists', 'Hair Care', 'Beauty Accessories', 'Gift Sets'
 ];
 
-const ENV_PASSWORD = process.env.ADMIN_PASSWORD || '1234';
+// The admin password to start from when none has been saved yet. There is no
+// built-in default any more: a store with no saved password and no
+// ADMIN_PASSWORD set refuses admin sign-in instead of accepting a guessable
+// starter password that the first visitor could claim.
+const ENV_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const ADMIN_SESSION_MS = 8 * 60 * 60 * 1000;
 const CUSTOMER_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -340,10 +344,18 @@ const tooMany = (what) => json(429, {
   error: `Too many ${what} from this connection. Please wait a few minutes and try again.`
 });
 
-/** The password to check against: the saved one, or the environment fallback. */
+/** True when there is a password to sign in with: a saved one or ADMIN_PASSWORD. */
+const adminPasswordConfigured = (db) => Boolean(db.settings.adminPassword || ENV_PASSWORD);
+
+const ADMIN_NOT_CONFIGURED = 'Admin sign-in is not set up yet. The shop owner must set the '
+  + 'ADMIN_PASSWORD environment variable in Netlify (or run scripts/reset-admin-password.mjs) '
+  + 'and then sign in again.';
+
+/** The password to check against: the saved one, or ADMIN_PASSWORD. Never a default. */
 function checkAdminPassword(db, given) {
   const saved = db.settings.adminPassword;
   if (saved) return verifyPassword(given, saved);
+  if (!ENV_PASSWORD) return false;
   const a = Buffer.from(String(given));
   const b = Buffer.from(String(ENV_PASSWORD));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -1043,6 +1055,9 @@ export default async function handler(req) {
     if (await isLockedOut(rateKey)) {
       return json(429, { error: 'Too many attempts. Please try again in 15 minutes.' });
     }
+    if (!adminPasswordConfigured(db)) {
+      return json(503, { error: ADMIN_NOT_CONFIGURED });
+    }
     const given = str(body.password, 200);
     if (!checkAdminPassword(db, given)) {
       await noteAttempt(rateKey, false);
@@ -1051,11 +1066,11 @@ export default async function handler(req) {
       return json(401, { error: 'Incorrect password' });
     }
     await noteAttempt(rateKey, true);
-    // First sign-in after this update: save the environment password as a hash
-    // so it can be changed from the panel from now on.
+    // First sign-in with ADMIN_PASSWORD: save it as a hash so it can be changed
+    // from the panel from now on. (Only reachable when ADMIN_PASSWORD is set.)
     if (!settings.adminPassword) {
       settings.adminPassword = hashPassword(given);
-      settings.passwordIsDefault = given === '1234';
+      settings.passwordIsDefault = false;
     }
     // Mint the token before persisting: issuing it may create the signing key,
     // and that key has to be saved or the very next request rejects the token.
